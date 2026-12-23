@@ -130,9 +130,9 @@ final class InputController {
         if let ev = CGEvent(source: nil) {
             currentPos = ev.location
         }
-        // 120Hz (8ms) silky-smooth cursor glide interpolator
+        // 240Hz (4ms) ultra-smooth glass-glide cursor interpolator
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInteractive))
-        timer.schedule(deadline: .now(), repeating: .milliseconds(8), leeway: .milliseconds(1))
+        timer.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .microseconds(500))
         timer.setEventHandler { [weak self] in
             self?.flushSmoothMove()
         }
@@ -145,15 +145,15 @@ final class InputController {
         let px = pendingX
         let py = pendingY
         let isDrag = dragPending
-        if abs(px) < 0.08 && abs(py) < 0.08 {
+        if abs(px) < 0.01 && abs(py) < 0.01 {
             pendingX = 0
             pendingY = 0
             moveLock.unlock()
             return
         }
-        // Responsive exponential smoothing (zero sluggishness, eliminates 40fps stepping)
-        let stepX = px * 0.58
-        let stepY = py * 0.58
+        // Silky sub-pixel exponential glide (eliminates micro-stepping on tiny movements)
+        let stepX = px * 0.38
+        let stepY = py * 0.38
         pendingX -= stepX
         pendingY -= stepY
         moveLock.unlock()
@@ -167,17 +167,26 @@ final class InputController {
         let ny = min(max(currentPos.y + stepY, screenBounds.minY), screenBounds.maxY - 1)
         currentPos = CGPoint(x: nx, y: ny)
         let mType: CGEventType = isDrag ? .leftMouseDragged : .mouseMoved
-        CGEvent(mouseEventSource: nil, mouseType: mType, mouseCursorPosition: currentPos, mouseButton: .left)?.post(tap: .cghidEventTap)
+        if let move = CGEvent(mouseEventSource: nil, mouseType: mType, mouseCursorPosition: currentPos, mouseButton: .left) {
+            move.flags = []
+            move.post(tap: .cghidEventTap)
+        }
     }
 
     private func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags = []) {
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else { return }
+        guard let src = CGEventSource(stateID: .privateState),
+              let down = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: true),
+              let up = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: false) else { return }
         down.flags = flags
         up.flags = flags
         down.post(tap: .cghidEventTap)
         usleep(35_000)
         up.post(tap: .cghidEventTap)
+        // Explicitly clear modifiers so Control/Command/Fn can NEVER leak into subsequent mouse clicks!
+        if !flags.isEmpty, let clear = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: false) {
+            clear.flags = []
+            clear.post(tap: .cghidEventTap)
+        }
     }
 
     private func runOpen(_ appName: String) {
@@ -206,29 +215,65 @@ final class InputController {
             moveLock.unlock()
         case "d":
             if let ev = CGEvent(source: nil) { currentPos = ev.location }
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: currentPos, mouseButton: .left)?.post(tap: .cghidEventTap)
+            if let d = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: currentPos, mouseButton: .left) {
+                d.setIntegerValueField(.mouseEventClickState, value: 1)
+                d.post(tap: .cghidEventTap)
+            }
         case "u":
             if let ev = CGEvent(source: nil) { currentPos = ev.location }
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: currentPos, mouseButton: .left)?.post(tap: .cghidEventTap)
+            moveLock.lock()
+            dragPending = false
+            moveLock.unlock()
+            if let u = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: currentPos, mouseButton: .left) {
+                u.setIntegerValueField(.mouseEventClickState, value: 1)
+                u.post(tap: .cghidEventTap)
+            }
         case "c":
             let btn = (json["b"] as? String) ?? "left"
             if let ev = CGEvent(source: nil) {
                 currentPos = ev.location
             }
+            // Clear any leftover drag/move state before posting a crisp click
+            moveLock.lock()
+            dragPending = false
+            pendingX = 0
+            pendingY = 0
+            moveLock.unlock()
+
             let downType: CGEventType = (btn == "right") ? .rightMouseDown : .leftMouseDown
             let upType: CGEventType = (btn == "right") ? .rightMouseUp : .leftMouseUp
             let mouseBtn: CGMouseButton = (btn == "right") ? .right : .left
-            CGEvent(mouseEventSource: nil, mouseType: downType, mouseCursorPosition: currentPos, mouseButton: mouseBtn)?.post(tap: .cghidEventTap)
-            CGEvent(mouseEventSource: nil, mouseType: upType, mouseCursorPosition: currentPos, mouseButton: mouseBtn)?.post(tap: .cghidEventTap)
+            let btnNum: Int64 = (btn == "right") ? 1 : 0
+            if let src = CGEventSource(stateID: .privateState),
+               let d = CGEvent(mouseEventSource: src, mouseType: downType, mouseCursorPosition: currentPos, mouseButton: mouseBtn),
+               let u = CGEvent(mouseEventSource: src, mouseType: upType, mouseCursorPosition: currentPos, mouseButton: mouseBtn) {
+                d.flags = []
+                u.flags = []
+                d.setIntegerValueField(.mouseEventButtonNumber, value: btnNum)
+                u.setIntegerValueField(.mouseEventButtonNumber, value: btnNum)
+                d.setIntegerValueField(.mouseEventClickState, value: 1)
+                u.setIntegerValueField(.mouseEventClickState, value: 1)
+                d.post(tap: .cghidEventTap)
+                usleep(20_000) // Ensures macOS activates unfocused windows reliably
+                u.post(tap: .cghidEventTap)
+            }
+            txLog("CLICK btn=\(btn) at=(\(Int(currentPos.x)),\(Int(currentPos.y)))")
         case "dc":
             if let ev = CGEvent(source: nil) { currentPos = ev.location }
-            for clickCount: Int64 in [1, 2] {
-                if let d = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: currentPos, mouseButton: .left),
-                   let u = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: currentPos, mouseButton: .left) {
-                    d.setIntegerValueField(.mouseEventClickState, value: clickCount)
-                    u.setIntegerValueField(.mouseEventClickState, value: clickCount)
-                    d.post(tap: .cghidEventTap)
-                    u.post(tap: .cghidEventTap)
+            if let src = CGEventSource(stateID: .privateState) {
+                for clickCount: Int64 in [1, 2] {
+                    if let d = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: currentPos, mouseButton: .left),
+                       let u = CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: currentPos, mouseButton: .left) {
+                        d.flags = []
+                        u.flags = []
+                        d.setIntegerValueField(.mouseEventButtonNumber, value: 0)
+                        u.setIntegerValueField(.mouseEventButtonNumber, value: 0)
+                        d.setIntegerValueField(.mouseEventClickState, value: clickCount)
+                        u.setIntegerValueField(.mouseEventClickState, value: clickCount)
+                        d.post(tap: .cghidEventTap)
+                        usleep(15_000)
+                        u.post(tap: .cghidEventTap)
+                    }
                 }
             }
         case "s":
