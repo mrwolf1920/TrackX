@@ -17,6 +17,9 @@
     isDragging: false,
     scrollAccumX: 0,
     scrollAccumY: 0,
+    scrollVelX: 0,
+    scrollVelY: 0,
+    scrollMomentumRAF: null,
     pinchStartDist: null,
     pinchAccum: 0,
     twoFingerMode: null, // null | "scroll" | "pinch"
@@ -226,8 +229,36 @@
     }
   }
 
+  function stopMomentum() {
+    if (state.scrollMomentumRAF) {
+      cancelAnimationFrame(state.scrollMomentumRAF);
+      state.scrollMomentumRAF = null;
+    }
+    state.scrollVelX = 0;
+    state.scrollVelY = 0;
+  }
+
+  function startMomentum() {
+    if (Math.hypot(state.scrollVelX, state.scrollVelY) < 1.2) {
+      stopMomentum();
+      return;
+    }
+    const step = () => {
+      state.scrollVelX *= 0.91;
+      state.scrollVelY *= 0.91;
+      if (Math.hypot(state.scrollVelX, state.scrollVelY) < 0.45) {
+        stopMomentum();
+        return;
+      }
+      sendPacket({ t: "s", dx: Math.round(state.scrollVelX), dy: Math.round(state.scrollVelY) });
+      state.scrollMomentumRAF = requestAnimationFrame(step);
+    };
+    state.scrollMomentumRAF = requestAnimationFrame(step);
+  }
+
   pad.addEventListener("touchstart", (e) => {
     e.preventDefault();
+    stopMomentum();
     const now = performance.now();
     syncActiveTouches(e.touches);
     for (const ch of e.changedTouches) {
@@ -316,6 +347,8 @@
         if (state.tapCandidate) state.tapCandidate.moved += Math.hypot(dx, dy);
         state.scrollAccumX += dx;
         state.scrollAccumY += dy;
+        state.scrollVelX = state.scrollVelX * 0.45 + dx * 0.55;
+        state.scrollVelY = state.scrollVelY * 0.45 + dy * 0.55;
         if (Math.abs(state.scrollAccumX) >= 2 || Math.abs(state.scrollAccumY) >= 2) {
           sendPacket({ t: "s", dx: Math.round(state.scrollAccumX), dy: Math.round(state.scrollAccumY) });
           state.scrollAccumX = 0;
@@ -379,6 +412,8 @@
       if (state.isDragging) {
         state.isDragging = false;
         sendPacket({ t: "u", b: "left" });
+      } else if (state.multiMaxFingers === 2 && !state.tapCandidate) {
+        startMomentum();
       } else if (state.tapCandidate && now - state.tapCandidate.startT < 250 && state.tapCandidate.moved < 18) {
         if (state.multiMaxFingers === 2 && state.tapCandidate.fingers === 2) {
           sendPacket({ t: "c", b: "right" });
@@ -395,6 +430,8 @@
             state.lastTapTime = now;
           }
         }
+      } else if (state.multiMaxFingers === 2) {
+        startMomentum();
       }
       // Strictly reset every finger-count flag so a right-click can never bleed into the next left-click
       state.touches.clear();
