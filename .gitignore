@@ -1,0 +1,21 @@
+# Build outputs & binaries
+dist/
+android/build/
+android/assets/
+android/res/mipmap-*/
+*.apk
+*.dmg
+*.app/
+*.idsig
+*.jks
+*.keystore
+
+# macOS & Python
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+
+# Local config
+.antigravityignore
+.env*

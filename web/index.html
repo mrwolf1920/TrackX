@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>TRACKX</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <!-- TOP BAR: FOLDX-STYLE GEOMETRIC WORDMARK -->
+    <header class="topbar" id="connect-topbar">
+      <div class="wordmark-box">
+        <svg class="brand-wordmark" viewBox="0 0 310 54" fill="none" stroke="currentColor" stroke-width="3.0" stroke-linecap="square" stroke-linejoin="miter" aria-label="TRACKX">
+          <!-- T -->
+          <path d="M 4 6 H 38 M 21 6 V 50"></path>
+          <!-- R -->
+          <path d="M 52 50 V 6 H 74 A 12 12 0 0 1 74 30 H 52 M 66 30 L 84 50"></path>
+          <!-- A -->
+          <path d="M 96 50 L 114 6 L 132 50 M 102 35 H 126"></path>
+          <!-- C -->
+          <path d="M 180 14 A 22 22 0 1 0 180 42"></path>
+          <!-- K -->
+          <path d="M 198 6 V 50 M 228 6 L 198 28 L 228 50"></path>
+          <!-- X -->
+          <line x1="252" y1="6" x2="292" y2="50"></line>
+          <line x1="292" y1="6" x2="252" y2="50"></line>
+        </svg>
+        <div class="subtitle">MACBOOK PRECISION TRACKPAD</div>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: CONNECTING / AUTO-PAIRING -->
+    <section id="screen-connect" class="workspace screen active">
+      <nav class="tab-strip" role="tablist" aria-label="Connection mode">
+        <button type="button" class="tab-pill active" id="mode-wireless" data-mode="wireless" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+            <circle cx="12" cy="20" r="1" fill="currentColor"></circle>
+          </svg>
+          Wireless
+        </button>
+        <button type="button" class="tab-pill" id="mode-usb" data-mode="usb" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="18" r="2"></circle>
+            <path d="M12 16V4M9 7l3-3 3 3"></path>
+          </svg>
+          USB Tether
+        </button>
+        <span class="tab-pill static-pill" id="phone-ping-chip">
+          <span class="status-dot"></span>
+          <span id="phone-code">PING ••••</span>
+        </span>
+      </nav>
+
+      <!-- Status Card -->
+      <div class="status-card">
+        <div class="status-head">
+          <span class="status-dot pulse"></span>
+          <span class="status-label" id="status-title">AUTO-PAIRING VIA ENCRYPTED PING</span>
+          <span class="enc-tag">AES-256-GCM</span>
+        </div>
+        <p class="status-sub" id="status-sub">
+          Searching same Wi‑Fi, Personal Hotspot, or USB link. Keep TrackX running in your Mac menu bar.
+        </p>
+      </div>
+
+      <!-- Nearby MacBooks List (FOLDX Tool-Card Grid) -->
+      <div class="section-row">
+        <span class="section-label">NEARBY MACBOOKS</span>
+        <button type="button" class="link-btn" id="btn-rescan">RESCAN</button>
+      </div>
+      <div id="device-list" class="cards-grid" aria-label="Nearby MacBooks"></div>
+
+      <!-- Manual IP Card -->
+      <div class="manual-card">
+        <input id="manual-ip" class="modal-input" type="text" placeholder="Manual Mac IP (e.g. 192.168.1.42)" autocomplete="off" inputmode="decimal" />
+        <button type="button" class="btn-primary" id="btn-manual-connect">Link</button>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: ACTIVE TRACKPAD -->
+    <section id="screen-trackpad" class="workspace screen trackpad-screen">
+      <div class="hud-bar">
+        <div class="hud-left">
+          <span class="status-dot"></span>
+          <div class="hud-info">
+            <div class="hud-name" id="connected-name">MacBook Pro</div>
+            <div class="hud-meta">
+              <span id="connected-mode">WIRELESS</span>
+              <span>•</span>
+              <span class="enc-inline">AES-256</span>
+              <span>•</span>
+              <span id="connected-ping">2 ms</span>
+            </div>
+          </div>
+        </div>
+        <div class="hud-right">
+          <button type="button" class="tab-pill hud-btn" id="btn-sensitivity" title="Pointer speed">1.35×</button>
+          <button type="button" class="tab-pill hud-btn hud-disconnect" id="btn-disconnect" title="Disconnect">✕</button>
+        </div>
+      </div>
+
+      <!-- Rectangular Trackpad Surface -->
+      <div id="trackpad-surface" class="trackpad-surface" aria-label="Trackpad surface">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+      </div>
+    </section>
+
+    <!-- SIGNATURE FOLDX BOTTOM BAR -->
+    <footer class="bottombar">
+      <div class="bottom-spacer" aria-hidden="true"></div>
+      <button id="exit-btn" type="button" class="exit-btn" aria-label="Exit TrackX">
+        <svg class="exit-wordmark" viewBox="0 0 500 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="square" stroke-linejoin="miter">
+          <path d="M 24 2 H 3 V 22 H 24 M 3 12 H 20"></path>
+          <line x1="160" y1="2" x2="181" y2="22"></line>
+          <line x1="181" y1="2" x2="160" y2="22"></line>
+          <line x1="328" y1="2" x2="328" y2="22"></line>
+          <path d="M 475 2 H 497 M 486 2 V 22"></path>
+        </svg>
+      </button>
+      <button id="theme-btn" type="button" class="theme-toggle-btn" aria-label="Toggle theme">
+        <svg id="icon-sun" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <line x1="12" y1="2" x2="12" y2="4.5"></line>
+          <line x1="12" y1="19.5" x2="12" y2="22"></line>
+          <line x1="4.93" y1="4.93" x2="6.7" y2="6.7"></line>
+          <line x1="17.3" y1="17.3" x2="19.07" y2="19.07"></line>
+          <line x1="2" y1="12" x2="4.5" y2="12"></line>
+          <line x1="19.5" y1="12" x2="22" y2="12"></line>
+          <line x1="4.93" y1="19.07" x2="6.7" y2="17.3"></line>
+          <line x1="17.3" y1="6.7" x2="19.07" y2="4.93"></line>
+        </svg>
+        <svg id="icon-moon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" hidden>
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
