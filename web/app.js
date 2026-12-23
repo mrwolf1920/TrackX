@@ -19,6 +19,9 @@
     scrollAccumY: 0,
     pinchStartDist: null,
     pinchAccum: 0,
+    twoFingerMode: null, // null | "scroll" | "pinch"
+    twoFingerStartCenter: null,
+    twoFingerStartDist: null,
     multiStartCenter: null,
     multiMaxFingers: 0,
     multiFired: false,
@@ -237,6 +240,9 @@
       // Only treat as potential double-tap-drag if finger later moves >6px
       state.tapCandidate = { fingers: 1, startT: now, moved: 0, maybeDrag: (now - state.lastTapTime < 280) };
       state.pinchStartDist = null;
+      state.twoFingerMode = null;
+      state.twoFingerStartCenter = null;
+      state.twoFingerStartDist = null;
       state.multiFired = false;
     } else if (active.length === 2) {
       state.lastTapTime = 0;
@@ -254,7 +260,8 @@
       state.lastTapTime = 0;
       const c = avgCenter(active);
       state.multiStartCenter = c;
-      state.spreadStartRadius = active.length === 4 ? avgRadius(active, c) : null;
+      state.spreadStartRadius = avgRadius(active, c);
+      state.pinchStartDist = state.spreadStartRadius;
       state.multiFired = false;
       state.tapCandidate = null;
     }
@@ -294,29 +301,14 @@
         }
       }
     } else if (active.length === 2 && state.multiMaxFingers === 2) {
+      // 2 fingers = EXCLUSIVELY smooth scrolling & right-click tap (never zooms)
       const [a, b] = active;
       const cx = (a.clientX + b.clientX) / 2;
       const cy = (a.clientY + b.clientY) / 2;
-      const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
       for (const ch of active) {
         const t = state.touches.get(ch.identifier);
         if (t) { t.x = ch.clientX; t.y = ch.clientY; }
       }
-
-      // Check 2-finger pinch in/out zoom first
-      if (state.pinchStartDist != null) {
-        const dDist = dist - state.pinchStartDist;
-        if (Math.abs(dDist) > 26) {
-          state.pinchAccum += dDist;
-          state.pinchStartDist = dist;
-          if (state.tapCandidate) state.tapCandidate.moved += Math.abs(dDist);
-          sendPacket({ t: "g", name: dDist > 0 ? "zoom_in" : "zoom_out" });
-          haptic("tick");
-          return;
-        }
-      }
-
-      // Smooth 2-finger scroll
       if (lastTwoCenter) {
         const rs = rotateDelta((cx - lastTwoCenter.x) * 1.8, (cy - lastTwoCenter.y) * 1.8);
         const dx = rs.dx;
@@ -331,12 +323,28 @@
         }
       }
       lastTwoCenter = { x: cx, y: cy };
-    } else if (active.length === 3 && !state.multiFired && state.multiStartCenter) {
-      const now = performance.now();
-      if (now - state.lastGestureTime < 400) return;
+    } else if (active.length === 3 && state.multiStartCenter && state.spreadStartRadius != null) {
+      // 3 fingers: pinch in/out = Zoom Out / Zoom In; swipe = Spaces / Mission Control / App Exposé
       const c = avgCenter(active);
+      const r = avgRadius(active, c);
+      const rDelta = r - state.spreadStartRadius;
       const rg = rotateDelta(c.x - state.multiStartCenter.x, c.y - state.multiStartCenter.y);
-      if (Math.hypot(rg.dx, rg.dy) > 38) {
+      const cMove = Math.hypot(rg.dx, rg.dy);
+
+      // Continuous 3-finger pinch zoom (fires when radius changes more than midpoint slides)
+      if (Math.abs(rDelta) > 18 && Math.abs(rDelta) > cMove * 0.65) {
+        state.spreadStartRadius = r;
+        state.multiStartCenter = c;
+        state.multiFired = true;
+        sendPacket({ t: "g", name: rDelta > 0 ? "zoom_in" : "zoom_out" });
+        haptic("tick");
+        return;
+      }
+
+      // Single 3-finger swipe for Spaces / Mission Control / App Exposé
+      if (!state.multiFired && cMove > 38) {
+        const now = performance.now();
+        if (now - state.lastGestureTime < 400) return;
         state.multiFired = true;
         state.lastGestureTime = now;
         if (Math.abs(rg.dx) > Math.abs(rg.dy)) {
@@ -392,6 +400,9 @@
       state.touches.clear();
       state.tapCandidate = null;
       state.pinchStartDist = null;
+      state.twoFingerMode = null;
+      state.twoFingerStartCenter = null;
+      state.twoFingerStartDist = null;
       state.multiStartCenter = null;
       state.spreadStartRadius = null;
       state.multiMaxFingers = 0;
