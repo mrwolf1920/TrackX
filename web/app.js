@@ -239,18 +239,20 @@
   }
 
   function startMomentum() {
-    if (Math.hypot(state.scrollVelX, state.scrollVelY) < 1.2) {
+    let vx = state.scrollVelX * 1.35;
+    let vy = state.scrollVelY * 1.35;
+    if (Math.hypot(vx, vy) < 0.6) {
       stopMomentum();
       return;
     }
     const step = () => {
-      state.scrollVelX *= 0.91;
-      state.scrollVelY *= 0.91;
-      if (Math.hypot(state.scrollVelX, state.scrollVelY) < 0.45) {
+      vx *= 0.945;
+      vy *= 0.945;
+      if (Math.hypot(vx, vy) < 0.35) {
         stopMomentum();
         return;
       }
-      sendPacket({ t: "s", dx: Math.round(state.scrollVelX), dy: Math.round(state.scrollVelY) });
+      sendPacket({ t: "s", dx: Math.round(vx), dy: Math.round(vy) });
       state.scrollMomentumRAF = requestAnimationFrame(step);
     };
     state.scrollMomentumRAF = requestAnimationFrame(step);
@@ -347,8 +349,8 @@
         if (state.tapCandidate) state.tapCandidate.moved += Math.hypot(dx, dy);
         state.scrollAccumX += dx;
         state.scrollAccumY += dy;
-        state.scrollVelX = state.scrollVelX * 0.45 + dx * 0.55;
-        state.scrollVelY = state.scrollVelY * 0.45 + dy * 0.55;
+        state.scrollVelX = state.scrollVelX * 0.25 + dx * 0.75;
+        state.scrollVelY = state.scrollVelY * 0.25 + dy * 0.75;
         if (Math.abs(state.scrollAccumX) >= 2 || Math.abs(state.scrollAccumY) >= 2) {
           sendPacket({ t: "s", dx: Math.round(state.scrollAccumX), dy: Math.round(state.scrollAccumY) });
           state.scrollAccumX = 0;
