@@ -8,6 +8,7 @@
     sensitivity: 1.35,
     rotation: 0,
     lastGestureTime: 0,
+    lastMoveSent: 0,
     connected: false,
     devices: new Map(),
     touches: new Map(),
@@ -214,9 +215,18 @@
   const pad = els.trackpadSurface;
   let lastTwoCenter = null;
 
+  function syncActiveTouches(touchList) {
+    const alive = new Set();
+    for (const ch of touchList) alive.add(ch.identifier);
+    for (const id of Array.from(state.touches.keys())) {
+      if (!alive.has(id)) state.touches.delete(id);
+    }
+  }
+
   pad.addEventListener("touchstart", (e) => {
     e.preventDefault();
     const now = performance.now();
+    syncActiveTouches(e.touches);
     for (const ch of e.changedTouches) {
       state.touches.set(ch.identifier, { x: ch.clientX, y: ch.clientY, startT: now });
     }
@@ -224,16 +234,12 @@
     state.multiMaxFingers = Math.max(state.multiMaxFingers, active.length);
 
     if (active.length === 1) {
-      // Double-tap-and-hold starts drag & drop
-      if (now - state.lastTapTime < 260 && !state.isDragging) {
-        state.isDragging = true;
-        sendPacket({ t: "d", b: "left" });
-        haptic("click");
-      }
-      state.tapCandidate = { fingers: 1, startT: now, moved: 0 };
+      // Only treat as potential double-tap-drag if finger later moves >6px
+      state.tapCandidate = { fingers: 1, startT: now, moved: 0, maybeDrag: (now - state.lastTapTime < 280) };
       state.pinchStartDist = null;
       state.multiFired = false;
     } else if (active.length === 2) {
+      state.lastTapTime = 0;
       if (state.isDragging) {
         state.isDragging = false;
         sendPacket({ t: "u", b: "left" });
@@ -245,6 +251,7 @@
       state.tapCandidate = { fingers: 2, startT: now, moved: 0 };
       state.multiFired = false;
     } else if (active.length === 3 || active.length === 4) {
+      state.lastTapTime = 0;
       const c = avgCenter(active);
       state.multiStartCenter = c;
       state.spreadStartRadius = active.length === 4 ? avgRadius(active, c) : null;
@@ -255,6 +262,7 @@
 
   pad.addEventListener("touchmove", (e) => {
     e.preventDefault();
+    syncActiveTouches(e.touches);
     const active = Array.from(e.touches);
 
     if (active.length === 1 && state.multiMaxFingers === 1) {
@@ -271,9 +279,18 @@
         const dy = r.dy * state.sensitivity * accel;
         prev.x = ch.clientX;
         prev.y = ch.clientY;
-        if (state.tapCandidate) state.tapCandidate.moved += speed;
-        if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
-          sendPacket({ t: state.isDragging ? "dr" : "m", dx: Number(dx.toFixed(2)), dy: Number(dy.toFixed(2)) });
+        if (state.tapCandidate) {
+          state.tapCandidate.moved += speed;
+          if (state.tapCandidate.maybeDrag && !state.isDragging && state.tapCandidate.moved > 6) {
+            state.isDragging = true;
+            sendPacket({ t: "d", b: "left" });
+            haptic("click");
+          }
+        }
+        const nowMs = performance.now();
+        if (nowMs - state.lastMoveSent >= 4) {
+          state.lastMoveSent = nowMs;
+          sendPacket({ t: state.isDragging ? "dr" : "m", dx: Number(dx.toFixed(3)), dy: Number(dy.toFixed(3)) });
         }
       }
     } else if (active.length === 2 && state.multiMaxFingers === 2) {
@@ -348,17 +365,18 @@
   function handleTouchEnd(e) {
     e.preventDefault();
     const now = performance.now();
-    for (const ch of e.changedTouches) state.touches.delete(ch.identifier);
+    syncActiveTouches(e.touches);
 
-    if (state.touches.size === 0) {
+    if (e.touches.length === 0) {
       if (state.isDragging) {
         state.isDragging = false;
         sendPacket({ t: "u", b: "left" });
       } else if (state.tapCandidate && now - state.tapCandidate.startT < 250 && state.tapCandidate.moved < 18) {
-        if (state.tapCandidate.fingers === 2) {
+        if (state.multiMaxFingers === 2 && state.tapCandidate.fingers === 2) {
           sendPacket({ t: "c", b: "right" });
           haptic("click");
-        } else {
+          state.lastTapTime = 0;
+        } else if (state.multiMaxFingers === 1) {
           if (now - state.lastTapTime < 280) {
             sendPacket({ t: "dc", b: "left" });
             haptic("click");
@@ -370,6 +388,8 @@
           }
         }
       }
+      // Strictly reset every finger-count flag so a right-click can never bleed into the next left-click
+      state.touches.clear();
       state.tapCandidate = null;
       state.pinchStartDist = null;
       state.multiStartCenter = null;
