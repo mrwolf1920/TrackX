@@ -64,9 +64,9 @@ flowchart LR
 | **1-finger tap** | Left click (activates unfocused windows) |
 | **1-finger double-tap** | Double click |
 | **1-finger double-tap & move (>6 px)** | Drag & drop |
-| **2-finger drag** | Smooth horizontal & vertical scroll |
+| **2-finger drag** | Smooth horizontal & vertical scroll *(never zooms)* |
 | **2-finger tap** | Right click |
-| **2-finger pinch in / out** | Zoom out (`⌘-`) / Zoom in (`⌘+`) |
+| **3-finger pinch in / out** | Zoom out (`⌘-`) / Zoom in (`⌘+`) |
 | **3-finger swipe up / down** | Mission Control (`⌃↑`) / App Exposé (`⌃↓`) |
 | **3-finger swipe left / right** | Switch Spaces (`⌃←` / `⌃→`) |
 | **4-finger spread out** | Show Desktop (`F11`) |
