@@ -17,6 +17,8 @@
     isDragging: false,
     scrollAccumX: 0,
     scrollAccumY: 0,
+    moveAccumX: 0,
+    moveAccumY: 0,
     scrollVelX: 0,
     scrollVelY: 0,
     scrollMomentumRAF: null,
@@ -273,6 +275,8 @@
       // Only treat as potential double-tap-drag if finger later moves >6px
       state.tapCandidate = { fingers: 1, startT: now, moved: 0, maybeDrag: (now - state.lastTapTime < 280) };
       state.pinchStartDist = null;
+      state.moveAccumX = 0;
+      state.moveAccumY = 0;
       state.twoFingerMode = null;
       state.twoFingerStartCenter = null;
       state.twoFingerStartDist = null;
@@ -327,10 +331,20 @@
             haptic("click");
           }
         }
+        state.moveAccumX += dx;
+        state.moveAccumY += dy;
         const nowMs = performance.now();
         if (nowMs - state.lastMoveSent >= 4) {
           state.lastMoveSent = nowMs;
-          sendPacket({ t: state.isDragging ? "dr" : "m", dx: Number(dx.toFixed(3)), dy: Number(dy.toFixed(3)) });
+          if (state.moveAccumX !== 0 || state.moveAccumY !== 0) {
+            sendPacket({
+              t: state.isDragging ? "dr" : "m",
+              dx: Number(state.moveAccumX.toFixed(3)),
+              dy: Number(state.moveAccumY.toFixed(3)),
+            });
+            state.moveAccumX = 0;
+            state.moveAccumY = 0;
+          }
         }
       }
     } else if (active.length === 2 && state.multiMaxFingers === 2) {
@@ -411,6 +425,16 @@
     syncActiveTouches(e.touches);
 
     if (e.touches.length === 0) {
+      // Flush any final sub-pixel drag delta so long drags never come up short
+      if (state.multiMaxFingers === 1 && (state.moveAccumX !== 0 || state.moveAccumY !== 0)) {
+        sendPacket({
+          t: state.isDragging ? "dr" : "m",
+          dx: Number(state.moveAccumX.toFixed(3)),
+          dy: Number(state.moveAccumY.toFixed(3)),
+        });
+      }
+      state.moveAccumX = 0;
+      state.moveAccumY = 0;
       if (state.isDragging) {
         state.isDragging = false;
         sendPacket({ t: "u", b: "left" });
@@ -439,6 +463,8 @@
       state.touches.clear();
       state.tapCandidate = null;
       state.pinchStartDist = null;
+      state.moveAccumX = 0;
+      state.moveAccumY = 0;
       state.twoFingerMode = null;
       state.twoFingerStartCenter = null;
       state.twoFingerStartDist = null;
