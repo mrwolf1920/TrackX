@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private WifiManager.MulticastLock multicastLock;
+    private WifiManager.WifiLock wifiLock;
     private final ExecutorService bg = Executors.newCachedThreadPool();
     private final ExecutorService sendPool = Executors.newSingleThreadExecutor();
     private final AtomicBoolean running = new AtomicBoolean(true);
@@ -79,6 +80,12 @@ public class MainActivity extends Activity {
             multicastLock = wm.createMulticastLock("trackx-discovery");
             multicastLock.setReferenceCounted(false);
             multicastLock.acquire();
+            int lockMode = Build.VERSION.SDK_INT >= 29
+                ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            wifiLock = wm.createWifiLock(lockMode, "trackx-low-latency");
+            wifiLock.setReferenceCounted(false);
+            wifiLock.acquire();
         }
 
         webView = new WebView(this);
@@ -171,6 +178,9 @@ public class MainActivity extends Activity {
         disconnectInternal(false);
         if (multicastLock != null && multicastLock.isHeld()) {
             multicastLock.release();
+        }
+        if (wifiLock != null && wifiLock.isHeld()) {
+            wifiLock.release();
         }
         bg.shutdownNow();
         sendPool.shutdownNow();
@@ -385,8 +395,26 @@ public class MainActivity extends Activity {
 
     private void sendControl(String json) {
         if (!connected.get()) return;
-        // Send all encrypted frames over TCP_NODELAY for reliable delivery across all Wi-Fi/Hotspot/USB networks
-        sendTcpEncrypted(json);
+        // Offline / hotspot optimization: send continuous cursor moves over encrypted UDP 47652
+        // to eliminate TCP head-of-line blocking bursts; keep clicks, scrolls, gestures, and USB loopback on TCP.
+        boolean isUsbLoopback = peerAddress != null && "127.0.0.1".equals(peerAddress.getHostAddress());
+        boolean isMove = json.contains("\"t\":\"m\"") || json.contains("\"t\":\"dr\"");
+        if (isMove && !isUsbLoopback) {
+            sendPool.execute(() -> {
+                try {
+                    TrackXCrypto c = this.crypto;
+                    DatagramSocket ds = this.udpSendSocket;
+                    InetAddress addr = this.peerAddress;
+                    if (c == null || ds == null || addr == null) return;
+                    byte[] enc = c.encryptPacket(json.getBytes(StandardCharsets.UTF_8));
+                    DatagramPacket pkt = new DatagramPacket(enc, enc.length, addr, peerUdpPort);
+                    ds.send(pkt);
+                } catch (Exception ignored) {
+                }
+            });
+        } else {
+            sendTcpEncrypted(json);
+        }
     }
 
     private void disconnectInternal(boolean notifyUi) {
